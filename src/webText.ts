@@ -10,8 +10,6 @@ export const HANEOKA_WEB_TEXT_CSS = String.raw`
 [data-vega-theme][data-vega-web-text="true"] :is([data-text-profile], .vega-shell, .vega-portable-ui) :where(*) {
   font-family:var(--app-font, "Roboto Variable", sans-serif) !important;
   letter-spacing:normal !important;
-  text-shadow:none !important;
-  -webkit-text-stroke:0 !important;
 }
 [data-vega-theme][data-vega-web-text="true"] [data-text-profile] {
   line-height:1.4 !important;

@@ -195,6 +195,11 @@ export const HANEOKA_THEME_CSS = String.raw`
 [data-vega-theme="haneoka"] [data-haneoka-material] > [data-haneoka-text-content] :where(*) {
   text-shadow:inherit;
 }
+[data-vega-theme="haneoka"] [data-haneoka-material="outline-adv"]:not([data-haneoka-sdf]) > [data-haneoka-text-content] {
+  paint-order:stroke fill;
+  -webkit-text-stroke:0.05em rgba(46,46,46,.8);
+  text-shadow:.02em .015em .05em rgba(5,5,5,.62);
+}
 
 /* Dynamic Unity SDF tables can omit glyphs from a populated face. The
    typography binding loads that face on demand and uses it for missing glyphs.
