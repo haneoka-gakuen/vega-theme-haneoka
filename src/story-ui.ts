@@ -89,6 +89,7 @@ export const mountHaneokaStoryUi = (host: HTMLElement, context: VegaUiSlotContex
         scene.root.hidden = true;
         scenes.set(key, scene);
         root.insertBefore(scene.root, phoneRoot());
+        if (key === "title" || key === "location") scene.root.dataset.vegaFrameCard = "";
         if (["default", "center", "psych", "subtitles", "title", "location"].includes(key)) scene.root.dataset.vegaFrameDialogue = "";
         if (["default", "center", "psych"].includes(key)) {
           scene.root.dataset.window = key;
