@@ -182,8 +182,8 @@ export const HANEOKA_THEME_CSS = String.raw`
 }
 [data-vega-theme="haneoka"] .haneoka-caption-cycle-location {
   animation:
-    haneoka-location-alpha 2.5s linear both,
-    haneoka-location-translate 2.5s linear both;
+    haneoka-location-alpha var(--haneoka-caption-duration, 2.5s) linear both,
+    haneoka-location-translate var(--haneoka-caption-duration, 2.5s) linear both;
 }
 
 /* One text-content layer owns the DOM material. SDF canvases already contain

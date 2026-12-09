@@ -89,7 +89,7 @@ export const mountHaneokaStoryUi = (host: HTMLElement, context: VegaUiSlotContex
         scene.root.hidden = true;
         scenes.set(key, scene);
         root.insertBefore(scene.root, phoneRoot());
-        if (["default", "center", "psych", "subtitles"].includes(key)) scene.root.dataset.vegaFrameDialogue = "";
+        if (["default", "center", "psych", "subtitles", "title", "location"].includes(key)) scene.root.dataset.vegaFrameDialogue = "";
         if (["default", "center", "psych"].includes(key)) {
           scene.root.dataset.window = key;
           scene.root.tabIndex = 0;
@@ -156,19 +156,44 @@ export const mountHaneokaStoryUi = (host: HTMLElement, context: VegaUiSlotContex
         return {
           hideNow,
           update(text: string, visible: boolean, now: number, restored: boolean, durationMs = 0) {
+            const framePhase = context.state[kind].framePhase;
+            if (framePhase !== undefined && visible && text) {
+              if (timer) document.defaultView?.clearTimeout(timer);
+              timer = 0;
+              key = "";
+              scene.root.classList.remove(cycleClass);
+              scene.root.hidden = false;
+              // Match the two Unity caption curves on the export clock, including reverse seeks.
+              const ease = (value: number) => {
+                const t = Math.min(1, Math.max(0, value));
+                return t * t * (3 - 2 * t);
+              };
+              const title = kind === "title";
+              const out = ease(title ? framePhase * 6 - 5 : (framePhase - 0.8) / 0.2);
+              const alpha = title ? 1 - out : ease(framePhase / 0.12) * (1 - ease((framePhase - 0.8) / 0.12));
+              const shift = (title ? 0 : 1 - ease(framePhase / 0.2)) - out;
+              if (scene.root.style.opacity !== String(alpha)) scene.root.style.opacity = String(alpha);
+              const translate = String(shift * 27.777778) + "cqh 0";
+              if (scene.root.style.translate !== translate) scene.root.style.translate = translate;
+              return;
+            }
+            scene.root.style.removeProperty("opacity");
+            scene.root.style.removeProperty("translate");
             if (!visible || !text) return hideNow();
             if (text !== key || restored) {
               if (timer) document.defaultView?.clearTimeout(timer);
               key = text;
               const totalMs = durationMs > 0 ? durationMs : nativeDurationMs;
-              until = now + totalMs;
+              const offsetMs = (context.state[kind].offsetSeconds ?? 0) * 1000;
+              until = now + totalMs - offsetMs;
               phase = "showing";
               scene.root.classList.remove(cycleClass);
               scene.root.hidden = false;
-              if (kind === "title") scene.root.style.setProperty("--haneoka-caption-duration", `${totalMs}ms`);
+              scene.root.style.setProperty("--haneoka-caption-duration", `${totalMs}ms`);
               void scene.root.offsetWidth;
               scene.root.classList.add(cycleClass);
-              timer = document.defaultView?.setTimeout(finish, totalMs) ?? 0;
+              scene.root.style.animationDelay = offsetMs ? -offsetMs + "ms" : "";
+              timer = document.defaultView?.setTimeout(finish, Math.max(0, totalMs - offsetMs)) ?? 0;
               return;
             }
             if (now >= until && phase === "showing") {
@@ -236,6 +261,10 @@ export const mountHaneokaStoryUi = (host: HTMLElement, context: VegaUiSlotContex
           state.title.text,
           state.title.visible,
           state.title.duration,
+          state.title.offsetSeconds,
+          state.location.offsetSeconds,
+          state.title.framePhase,
+          state.location.framePhase,
           state.location.text,
           state.location.visible,
           state.subtitles.visible,
@@ -308,7 +337,7 @@ export const mountHaneokaStoryUi = (host: HTMLElement, context: VegaUiSlotContex
           restored,
           state.title.duration > 0 ? state.title.duration * 1000 : 0,
         );
-        locationCaption.update(state.location.text, state.location.visible, now, restored);
+        locationCaption.update(state.location.text, state.location.visible, now, restored, (state.location.duration ?? 2.5) * 1000);
         subtitles.root.hidden = !state.subtitles.visible || !state.subtitles.text;
         for (const [scene, name, text, lang] of [
           [title, "TitleText", state.title.text, state.title.lang],
