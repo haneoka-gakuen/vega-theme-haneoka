@@ -201,6 +201,12 @@ export const HANEOKA_THEME_CSS = String.raw`
   text-shadow:.02em .015em .05em rgba(5,5,5,.62);
 }
 
+/* Half the stroke sits behind the fill. Keep the outer edge visible on small stages. */
+[data-vega-theme="haneoka"][data-vega-web-text="true"] [data-haneoka-material="outline-adv"] > [data-haneoka-text-content] {
+  -webkit-text-stroke-width:max(0.9px, 0.05em);
+  text-shadow:max(0.25px, .02em) max(0.25px, .015em) max(0.6px, .05em) rgba(5,5,5,.62);
+}
+
 /* Dynamic Unity SDF tables can omit glyphs from a populated face. The
    typography binding loads that face on demand and uses it for missing glyphs.
    If the painter is unavailable, the DOM stays in the original family while preserving its authored CSS metrics and outline. */
