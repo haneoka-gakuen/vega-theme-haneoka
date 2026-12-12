@@ -164,9 +164,9 @@ export const mountHaneokaPhone = (host: HTMLElement, context: VegaUiSlotContext)
   const render = (immediate = false) => {
     if (disposed) return;
     const state = context.state;
+    if (!state.chat.visible && !lifecycle.sourceVisible && !lifecycle.window) return;
     phone.root.style.pointerEvents = state.choices.visible ? "none" : "";
     if (state.seeking) return;
-    if (!state.chat.visible && !lifecycle.sourceVisible && !lifecycle.window) return;
     const assets = assetProvider?.assets?.(),
       assetKey = storyAssetKey(state, context, assets),
       readPresentation = chatReadPresentation(state, context),
@@ -208,8 +208,13 @@ export const mountHaneokaPhone = (host: HTMLElement, context: VegaUiSlotContext)
     }
   };
   const shell = context.services(VEGA_SHELL_CONTROLLER);
+  let labelLocale = "";
   const subscription = shell?.subscribe((snapshot) => {
-    const labels = HANEOKA_UI_TEXT[haneokaUiLocale(snapshot.settings.uiLanguage, document)];
+    const locale = haneokaUiLocale(snapshot.settings.uiLanguage, document);
+    const key = locale + "/" + document.documentElement.lang;
+    if (labelLocale === key) return;
+    labelLocale = key;
+    const labels = HANEOKA_UI_TEXT[locale];
     phone.root.setAttribute("aria-label", labels.phone);
     phone.frame.setAttribute("aria-label", labels.advancePhone);
     phone.messages.setAttribute("aria-label", labels.phone);
@@ -387,9 +392,8 @@ const updatePhoneLifecycle = (
     context.root.dataset.vegaReducedMotion === "true" ||
     Boolean(phone.root.ownerDocument.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
   const playbackRate = context.player.Model.getCurrentSpeedRate();
-  const travel = Math.max(0, context.root.clientHeight, phone.root.parentElement?.clientHeight ?? 0);
-
   if (sourceVisible !== lifecycle.sourceVisible) {
+    const travel = Math.max(0, context.root.clientHeight, phone.root.parentElement?.clientHeight ?? 0);
     lifecycle.mode = undefined;
     phone.frame.style.removeProperty("transform");
     phone.frame.style.removeProperty("transform-origin");

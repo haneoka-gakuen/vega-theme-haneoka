@@ -51,7 +51,10 @@ export const createHaneokaRichTextPresenter = (
   sdf?: HaneokaSdfBinding,
 ): HaneokaRichTextPresenter => {
   const signatures = new WeakMap<HTMLElement, string>();
-  const sources = new Map<HTMLElement, { value: unknown; fullText: string | undefined; web: boolean }>();
+  const sources = new Map<
+    HTMLElement,
+    { value: unknown; fullText: string | undefined; web: boolean; language: string; scale: string }
+  >();
   let stopWebTextObserver: (() => void) | undefined;
   const handles = new Map<HTMLElement, VegaRichTextHandle>();
   const languageOverrides = new Map<HTMLElement, { previous: string | null; applied: string }>();
@@ -93,9 +96,22 @@ export const createHaneokaRichTextPresenter = (
           }
         });
       const web = usesWebText(element);
-      sources.set(element, { value, fullText, web });
-      if (web && signatures.get(element) === sourceSignature(value)) return;
-      element.dir = "auto";
+      const signature = sourceSignature(value);
+      const previous = sources.get(element);
+      const language = element.lang;
+      const scale = element.style.getPropertyValue("--vega-dialogue-font-scale");
+      if (
+        !immediate &&
+        signatures.get(element) === signature &&
+        previous?.fullText === fullText &&
+        previous?.web === web &&
+        previous.language === language &&
+        previous.scale === scale &&
+        (web || element.dataset.haneokaSdf === "true")
+      )
+        return;
+      sources.set(element, { value, fullText, web, language, scale });
+      if (element.dir !== "auto") element.dir = "auto";
       const authoredLanguage = sourceLanguage(value);
       if (authoredLanguage) {
         const previous = languageOverrides.get(element);
@@ -103,9 +119,8 @@ export const createHaneokaRichTextPresenter = (
           previous: previous && element.lang === previous.applied ? previous.previous : element.getAttribute("lang"),
           applied: authoredLanguage,
         });
-        element.lang = authoredLanguage;
+        if (element.lang !== authoredLanguage) element.lang = authoredLanguage;
       } else restoreLanguage(element);
-      const signature = sourceSignature(value);
       const format = value && typeof value === "object" && "format" in value ? value.format : "adv";
       const target = textTarget(element);
       let sdfRendered = false;

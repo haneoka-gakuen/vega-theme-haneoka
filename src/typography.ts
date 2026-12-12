@@ -702,6 +702,8 @@ interface BindingEntry {
   fullText: string;
   fullLayoutSignature: string;
   fullLayout: SdfTextLayout | undefined;
+  paintedLayout?: SdfTextLayout;
+  paintedRatio?: number;
   fullLayoutFontSize: number | undefined;
   compacted: ReturnType<typeof compactGlyphAtlases> | undefined;
   signature: string;
@@ -826,8 +828,8 @@ export function createHaneokaSdfBinding(
   };
 
   const draw = (element: HTMLElement, entry: BindingEntry): boolean => {
-    if (disposed || lifetime.signal.aborted || !element.isConnected || !element.getClientRects().length) return false;
-    if (usesWebText(element) || !bank.shader) return false;
+    if (disposed || lifetime.signal.aborted || !element.isConnected || !bank.shader) return false;
+    if (element.closest("[hidden]") || usesWebText(element) || !element.getClientRects().length) return false;
     entry.accessible = contentElement(element);
     if (!entry.accessible.hasAttribute("data-haneoka-rich-text-owned")) {
       const text = visibleSourceText(entry.source);
@@ -1151,12 +1153,13 @@ export function createHaneokaSdfBinding(
           padding,
         );
         const target = entry.canvas;
-        target.width = rendered.width;
-        target.height = rendered.height;
+        if (target.width !== rendered.width) target.width = rendered.width;
+        if (target.height !== rendered.height) target.height = rendered.height;
         const context = target.getContext("2d");
         if (!context) throw new Error("SDF fallback canvas is unavailable");
-        context.clearRect(0, 0, target.width, target.height);
+        context.globalCompositeOperation = "copy";
         context.drawImage(rendered, 0, 0);
+        context.globalCompositeOperation = "source-over";
         if (bank.emojiSheet)
           paintNativeEmoji(
             context,
@@ -1165,19 +1168,24 @@ export function createHaneokaSdfBinding(
             ratio,
             padding,
           );
-        target.setAttribute("aria-hidden", "true");
-        target.style.cssText = `display:block;position:absolute;max-width:none;max-height:none;left:${(parseFloat(style.paddingLeft) || 0) - padding}px;top:${-padding}px;width:${rendered.width / ratio}px;height:${rendered.height / ratio}px;pointer-events:none`;
-        const flowWidth = nowrap || control || messageRow ? layout.width : width;
-        entry.spacer.style.cssText = `display:block;position:relative;flex-shrink:0;width:${flowWidth}px;height:${layout.height}px;max-width:${messageRow ? "none" : "100%"};pointer-events:none`;
-        if (style.position === "static") element.style.position = "relative";
-        entry.accessible.style.cssText = `${entry.accessibleStyle};display:block;position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0;`;
-        delete element.dataset.haneokaNativeFontFallback;
-        element.style.removeProperty("--haneoka-native-font-family");
-        element.style.removeProperty("--haneoka-native-line-height");
-        element.dataset.haneokaSdf = "true";
-        element.dataset.haneokaSdfAdvance = String(layout.width / Math.max(1, fontSize));
-        if (entry.spacer.parentElement !== element) element.append(entry.spacer);
-        entry.spacer.replaceChildren(target);
+        // Revealing another glyph only changes the pixels in an existing layout.
+        if (entry.spacer.parentElement !== element || entry.paintedLayout !== layout || entry.paintedRatio !== ratio) {
+          entry.paintedLayout = layout;
+          entry.paintedRatio = ratio;
+          target.setAttribute("aria-hidden", "true");
+          target.style.cssText = `display:block;position:absolute;max-width:none;max-height:none;left:${(parseFloat(style.paddingLeft) || 0) - padding}px;top:${-padding}px;width:${rendered.width / ratio}px;height:${rendered.height / ratio}px;pointer-events:none`;
+          const flowWidth = nowrap || control || messageRow ? layout.width : width;
+          entry.spacer.style.cssText = `display:block;position:relative;flex-shrink:0;width:${flowWidth}px;height:${layout.height}px;max-width:${messageRow ? "none" : "100%"};pointer-events:none`;
+          if (style.position === "static") element.style.position = "relative";
+          entry.accessible.style.cssText = `${entry.accessibleStyle};display:block;position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0;`;
+          delete element.dataset.haneokaNativeFontFallback;
+          element.style.removeProperty("--haneoka-native-font-family");
+          element.style.removeProperty("--haneoka-native-line-height");
+          element.dataset.haneokaSdf = "true";
+          element.dataset.haneokaSdfAdvance = String(layout.width / Math.max(1, fontSize));
+          if (entry.spacer.parentElement !== element) element.append(entry.spacer);
+          if (target.parentElement !== entry.spacer) entry.spacer.replaceChildren(target);
+        }
         entry.signature = signature;
         entry.capacitySignature = "";
         return true;

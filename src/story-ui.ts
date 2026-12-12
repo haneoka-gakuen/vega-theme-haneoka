@@ -47,6 +47,9 @@ export const mountHaneokaStoryUi = (host: HTMLElement, context: VegaUiSlotContex
   const shell = context.services(VEGA_SHELL_CONTROLLER);
   let labels = HANEOKA_UI_TEXT[haneokaUiLocale("auto", document)],
     disposed = false;
+  const setHidden = (element: HTMLElement, hidden: boolean) => {
+    if (element.hidden !== hidden) element.hidden = hidden;
+  };
   const scenes = new Map<string, HaneokaScene>();
   const captionDisposers: Array<() => void> = [];
   let choiceScenes: HaneokaScene[] = [],
@@ -66,9 +69,12 @@ export const mountHaneokaStoryUi = (host: HTMLElement, context: VegaUiSlotContex
   };
   let refresh = () => {};
   const subscription = shell?.subscribe((snapshot) => {
-    root.lang = haneokaTextLocale(snapshot.settings.uiLanguage, document);
+    const language = haneokaTextLocale(snapshot.settings.uiLanguage, document);
+    const nextLabels = HANEOKA_UI_TEXT[haneokaUiLocale(snapshot.settings.uiLanguage, document)];
+    if (root.lang === language && labels === nextLabels) return;
+    root.lang = language;
     fontBank.uiLanguage = root.lang;
-    labels = HANEOKA_UI_TEXT[haneokaUiLocale(snapshot.settings.uiLanguage, document)];
+    labels = nextLabels;
     for (const name of ["default", "center", "psych"])
       scenes.get(name)?.root.setAttribute("aria-label", labels.advance);
     refresh();
@@ -86,11 +92,12 @@ export const mountHaneokaStoryUi = (host: HTMLElement, context: VegaUiSlotContex
         choices: "UIAdvChoiceView",
       })) {
         const scene = createHaneokaScene(document, data, name);
-        scene.root.hidden = true;
+        setHidden(scene.root, true);
         scenes.set(key, scene);
         root.insertBefore(scene.root, phoneRoot());
         if (key === "title" || key === "location") scene.root.dataset.vegaFrameCard = "";
-        if (["default", "center", "psych", "subtitles", "title", "location"].includes(key)) scene.root.dataset.vegaFrameDialogue = "";
+        if (["default", "center", "psych", "subtitles", "title", "location"].includes(key))
+          scene.root.dataset.vegaFrameDialogue = "";
         if (["default", "center", "psych"].includes(key)) {
           scene.root.dataset.window = key;
           scene.root.tabIndex = 0;
@@ -141,7 +148,7 @@ export const mountHaneokaStoryUi = (host: HTMLElement, context: VegaUiSlotContex
           timer = 0;
           scene.root.classList.remove(cycleClass);
           scene.root.style.removeProperty("--haneoka-caption-duration");
-          scene.root.hidden = true;
+          setHidden(scene.root, true);
           phase = "hidden";
           key = "";
         };
@@ -150,7 +157,7 @@ export const mountHaneokaStoryUi = (host: HTMLElement, context: VegaUiSlotContex
           timer = 0;
           if (phase !== "showing") return;
           scene.root.classList.remove(cycleClass);
-          scene.root.hidden = true;
+          setHidden(scene.root, true);
           phase = "leaving";
         };
         captionDisposers.push(hideNow);
@@ -163,7 +170,7 @@ export const mountHaneokaStoryUi = (host: HTMLElement, context: VegaUiSlotContex
               timer = 0;
               key = "";
               scene.root.classList.remove(cycleClass);
-              scene.root.hidden = false;
+              setHidden(scene.root, false);
               // Match the two Unity caption curves on the export clock, including reverse seeks.
               const ease = (value: number) => {
                 const t = Math.min(1, Math.max(0, value));
@@ -189,7 +196,7 @@ export const mountHaneokaStoryUi = (host: HTMLElement, context: VegaUiSlotContex
               until = now + totalMs - offsetMs;
               phase = "showing";
               scene.root.classList.remove(cycleClass);
-              scene.root.hidden = false;
+              setHidden(scene.root, false);
               scene.root.style.setProperty("--haneoka-caption-duration", `${totalMs}ms`);
               void scene.root.offsetWidth;
               scene.root.classList.add(cycleClass);
@@ -207,12 +214,10 @@ export const mountHaneokaStoryUi = (host: HTMLElement, context: VegaUiSlotContex
         locationCaption = captionState(location, "location");
       let seekRevision = -1;
       let inputKey = "";
-      let captionsIdleUntil = 0;
       refresh = () => {
         if (disposed) return;
         const state = context.state;
-        // Polled every frame: skip the DOM pass entirely while nothing it reads
-        // has changed (captions animate on their own timers until their end).
+        // Caption animation and expiry have their own CSS clock and timer.
         const now = document.defaultView?.performance.now() ?? Date.now();
         const talk = state.talk;
         // Locale refresh mutates items in place; compare the fields the buttons consume.
@@ -262,6 +267,9 @@ export const mountHaneokaStoryUi = (host: HTMLElement, context: VegaUiSlotContex
           state.title.text,
           state.title.visible,
           state.title.duration,
+          state.title.lang,
+          state.location.lang,
+          state.location.duration,
           state.title.offsetSeconds,
           state.location.offsetSeconds,
           state.title.framePhase,
@@ -273,14 +281,13 @@ export const mountHaneokaStoryUi = (host: HTMLElement, context: VegaUiSlotContex
           state.subtitles.lang,
           signature,
         ].join("\u0000");
-        if (key === inputKey && now >= captionsIdleUntil) return;
+        if (key === inputKey) return;
         inputKey = key;
-        captionsIdleUntil = state.title.visible || state.location.visible ? now + 6500 : 0;
-        loading.hidden = !state.loading;
-        loadingLabel.textContent = labels.loading;
-        progress.value = state.preload.total ? state.preload.done / state.preload.total : 0;
-        error.hidden = !state.error;
-        error.textContent = state.error || "";
+        setHidden(loading, !state.loading);
+        if (loadingLabel.textContent !== labels.loading) loadingLabel.textContent = labels.loading;
+        if (state.loading) progress.value = state.preload.total ? state.preload.done / state.preload.total : 0;
+        setHidden(error, !state.error);
+        if (error.textContent !== (state.error || "")) error.textContent = state.error || "";
         portrait.update();
         if (state.seeking) return;
         const restored = seekRevision !== context.player.seekRevision;
@@ -292,16 +299,17 @@ export const mountHaneokaStoryUi = (host: HTMLElement, context: VegaUiSlotContex
             : "default";
         for (const key of ["default", "center", "psych"]) {
           const scene = scenes.get(key)!;
-          scene.root.hidden =
+          const hidden =
             !state.talk.enabled ||
             !state.talk.visible ||
             (state.talk.presentation ?? "default") !== "default" ||
             windowType !== key;
-          if (scene.root.hidden) continue;
+          setHidden(scene.root, hidden);
+          if (hidden) continue;
           scene.root.style.translate = `${state.talk.shakeX}px ${state.talk.shakeY}px`;
           const text = scene.get("TalkText");
           text.style.setProperty("--vega-dialogue-font-scale", String(state.talk.fontScale ?? 1));
-          text.lang = state.talk.textLang ?? "";
+          if (text.lang !== (state.talk.textLang ?? "")) text.lang = state.talk.textLang ?? "";
           richText.render(
             text,
             createAdvTextRenderValue(state.talk.displayedText, {
@@ -314,14 +322,14 @@ export const mountHaneokaStoryUi = (host: HTMLElement, context: VegaUiSlotContex
           );
           const speaker = scene.all("SpeakerText")[0];
           if (speaker) {
-            scene.get("Speaker").hidden = !state.talk.speaker;
-            speaker.lang = state.talk.speakerLang ?? "";
+            setHidden(scene.get("Speaker"), !state.talk.speaker);
+            if (speaker.lang !== (state.talk.speakerLang ?? "")) speaker.lang = state.talk.speakerLang ?? "";
             richText.render(speaker, state.talk.speaker, restored);
           }
           for (const indicator of scene.all("TalkNextIndicator"))
-            indicator.hidden = !state.talk.textComplete || state.autoPlay || state.fastForward;
-          for (const indicator of scene.all("AutoIcon")) indicator.hidden = !state.autoPlay;
-          for (const indicator of scene.all("FastIcon")) indicator.hidden = !state.fastForward;
+            setHidden(indicator, !state.talk.textComplete || state.autoPlay || state.fastForward);
+          for (const indicator of scene.all("AutoIcon")) setHidden(indicator, !state.autoPlay);
+          for (const indicator of scene.all("FastIcon")) setHidden(indicator, !state.fastForward);
           for (const indicator of [...scene.all("AutoIcon"), ...scene.all("FastIcon")]) {
             if (indicator.hidden) continue;
             for (const label of indicator.querySelectorAll<HTMLElement>("[data-text-profile]")) {
@@ -330,7 +338,7 @@ export const mountHaneokaStoryUi = (host: HTMLElement, context: VegaUiSlotContex
             }
           }
         }
-        centerBackdrop.hidden = scenes.get("center")!.root.hidden;
+        setHidden(centerBackdrop, Boolean(scenes.get("center")!.root.hidden));
         titleCaption.update(
           state.title.text,
           state.title.visible,
@@ -338,8 +346,14 @@ export const mountHaneokaStoryUi = (host: HTMLElement, context: VegaUiSlotContex
           restored,
           state.title.duration > 0 ? state.title.duration * 1000 : 0,
         );
-        locationCaption.update(state.location.text, state.location.visible, now, restored, (state.location.duration ?? 2.5) * 1000);
-        subtitles.root.hidden = !state.subtitles.visible || !state.subtitles.text;
+        locationCaption.update(
+          state.location.text,
+          state.location.visible,
+          now,
+          restored,
+          (state.location.duration ?? 2.5) * 1000,
+        );
+        setHidden(subtitles.root, !state.subtitles.visible || !state.subtitles.text);
         for (const [scene, name, text, lang] of [
           [title, "TitleText", state.title.text, state.title.lang],
           [location, "LocationText", state.location.text, state.location.lang],
@@ -347,11 +361,11 @@ export const mountHaneokaStoryUi = (host: HTMLElement, context: VegaUiSlotContex
         ] as const) {
           if (!scene.root.hidden) {
             const element = scene.get(name);
-            element.lang = lang ?? "";
+            if (element.lang !== (lang ?? "")) element.lang = lang ?? "";
             richText.render(element, text, restored);
           }
         }
-        scenes.get("choices")!.root.hidden = !state.choices.visible;
+        setHidden(scenes.get("choices")!.root, !state.choices.visible);
         if (signature !== choiceKey) {
           choiceKey = signature;
           choiceLanguage = root.lang;
