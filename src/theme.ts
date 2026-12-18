@@ -256,7 +256,7 @@ export const HANEOKA_THEME_CSS = String.raw`
 /* Native phone/chat surface --------------------------------------------- */
 
 [data-vega-theme="haneoka"] .haneoka-phone {
-  font-family: "Noto Sans JP", "Noto Sans JP Variable", "Noto Sans CJK JP", sans-serif;
+  font-family: var(--haneoka-font);
   position: absolute;
   inset: 0;
   z-index: 44;
